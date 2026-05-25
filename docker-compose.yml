@@ -1,0 +1,93 @@
+# Docker Compose - HA Cloud Application Stack
+# Runs: PostgreSQL + 3 App instances + Nginx load balancer
+#
+# Usage:
+#   docker compose up -d --build
+#   docker compose logs -f
+#   Access app via http://localhost:8080
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ha-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ha_cloud_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app1:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: ha-app1
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ha_cloud_db?schema=public
+      JWT_SECRET: docker-jwt-secret-change-in-production
+      INSTANCE_NAME: app1
+      PORT: 3000
+    ports:
+      - "3001:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app2:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: ha-app2
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ha_cloud_db?schema=public
+      JWT_SECRET: docker-jwt-secret-change-in-production
+      INSTANCE_NAME: app2
+      PORT: 3000
+    ports:
+      - "3002:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app3:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: ha-app3
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ha_cloud_db?schema=public
+      JWT_SECRET: docker-jwt-secret-change-in-production
+      INSTANCE_NAME: app3
+      PORT: 3000
+    ports:
+      - "3003:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:alpine
+    container_name: ha-nginx
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx/nginx-docker.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app1
+      - app2
+      - app3
+
+volumes:
+  postgres_data:

@@ -1,0 +1,119 @@
+// High Availability Cloud Application - Database Schema
+// ER: User 1--* Session, ServerInstance standalone, logs reference instance names
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum InstanceStatus {
+  HEALTHY
+  UNHEALTHY
+  OFFLINE
+  STARTING
+}
+
+enum LogType {
+  REQUEST
+  ERROR
+  FAILOVER
+  SERVER_STATUS
+  AUTH
+}
+
+model User {
+  id        String    @id @default(cuid())
+  name      String
+  email     String    @unique
+  password  String
+  role      Role      @default(USER)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  sessions  Session[]
+  requestLogs RequestLog[]
+
+  @@index([email])
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  token      String    @unique
+  loginTime  DateTime  @default(now())
+  logoutTime DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+model ServerInstance {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  port          Int
+  status        InstanceStatus @default(STARTING)
+  cpuUsage      Float          @default(0)
+  memoryUsage   Float          @default(0)
+  uptime        Int            @default(0)
+  lastHeartbeat DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status])
+}
+
+model RequestLog {
+  id           String   @id @default(cuid())
+  route        String
+  method       String
+  responseTime Int
+  statusCode   Int
+  instanceName String
+  userId       String?
+  timestamp    DateTime @default(now())
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([instanceName])
+  @@index([timestamp])
+}
+
+model FailoverLog {
+  id              String   @id @default(cuid())
+  failedInstance  String
+  redirectedTo    String
+  reason          String
+  timestamp       DateTime @default(now())
+
+  @@index([timestamp])
+}
+
+model HealthLog {
+  id           String         @id @default(cuid())
+  instanceName String
+  status       InstanceStatus
+  checkedAt    DateTime       @default(now())
+
+  @@index([instanceName])
+  @@index([checkedAt])
+}
+
+model SystemLog {
+  id           String   @id @default(cuid())
+  type         LogType
+  message      String
+  instanceName String?
+  metadata     String?
+  timestamp    DateTime @default(now())
+
+  @@index([type])
+  @@index([timestamp])
+}
